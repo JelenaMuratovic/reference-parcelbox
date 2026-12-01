@@ -4,6 +4,7 @@ using ParcelBox.Application.Interfaces.Persistence;
 using ParcelBox.Domain.Lockers.Models;
 using ParcelBox.Domain.Parcels.Models;
 using ParcelBox.Domain.Pickup.Models;
+using ParcelBox.Domain.Recovery.Models;
 
 namespace ParcelBox.Infrastructure.Persistence;
 
@@ -17,6 +18,7 @@ public sealed class ParcelBoxDbContext : DbContext, IUnitOfWork
     public DbSet<Parcel> Parcels => Set<Parcel>();
     public DbSet<Compartment> Compartments => Set<Compartment>();
     public DbSet<PickupAccess> PickupAccesses => Set<PickupAccess>();
+    public DbSet<RecoveryRecord> RecoveryRecords => Set<RecoveryRecord>();
 
     public async Task<bool> TrySaveChangesAsync(CancellationToken cancellationToken)
     {

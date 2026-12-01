@@ -11,4 +11,6 @@ public sealed class Compartment
     public SizeCategory Size { get; set; }
     public CompartmentStatus Status { get; set; }
     public Guid? ParcelId { get; set; }
+    public string? OutOfServiceReason { get; set; }
+    public DateTimeOffset? OutOfServiceSince { get; set; }
 }

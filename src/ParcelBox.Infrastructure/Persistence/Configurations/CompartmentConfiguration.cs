@@ -13,5 +13,6 @@ internal sealed class CompartmentConfiguration : IEntityTypeConfiguration<Compar
         entity.HasIndex(compartment => new { compartment.LockerCode, compartment.Number }).IsUnique();
         entity.Property(compartment => compartment.LockerCode).HasMaxLength(32);
         entity.Property(compartment => compartment.Number).HasMaxLength(16);
+        entity.Property(compartment => compartment.OutOfServiceReason).HasMaxLength(256);
     }
 }
