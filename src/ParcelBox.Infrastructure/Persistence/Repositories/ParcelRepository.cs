@@ -35,6 +35,15 @@ internal sealed class ParcelRepository : IParcelRepository
             cancellationToken) ?? new Parcel();
     }
 
+    public async Task<IReadOnlyList<Parcel>> GetByStatusesAsync(IReadOnlyCollection<ParcelStatus> statuses, CancellationToken cancellationToken)
+    {
+        return await _db.Parcels
+            .AsNoTracking()
+            .Where(parcel => statuses.Contains(parcel.Status))
+            .OrderBy(parcel => parcel.TrackingCode)
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<ClaimResult> TryBeginStorageAsync(Guid parcelId, CancellationToken cancellationToken)
     {
         return ChangeStatusAsync(parcelId, ParcelStatus.Registered, ParcelStatus.StoragePending, cancellationToken);

@@ -1,0 +1,53 @@
+<article class="surface action-card">
+    <div class="card-title-row">
+        <div class="step-badge">04</div>
+        <div>
+            <h2>Operator review</h2>
+        </div>
+    </div>
+
+    @if (Operations.Count == 0)
+    {
+        <div class="empty-state small-empty">
+            <strong>No operations waiting for review</strong>
+            <p>Storage and pickup attempts with an uncertain outcome appear here.</p>
+        </div>
+    }
+    else
+    {
+        <ul class="recovery-list">
+            @foreach (var operation in Operations)
+            {
+                <li class="recovery-item">
+                    <div class="recovery-item-heading">
+                        <strong>@operation.TrackingCode</strong>
+                        <span class="status-badge pending">@GetOperationLabel(operation.OperationType)</span>
+                    </div>
+                    <span class="recovery-item-details">@operation.Size · @GetCompartmentLabel(operation)</span>
+                </li>
+            }
+        </ul>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PendingOperationDto> Operations { get; set; } = [];
+
+    private static string GetOperationLabel(PendingOperationType operationType)
+    {
+        return operationType switch
+        {
+            PendingOperationType.Storage => "Storage pending",
+            PendingOperationType.Pickup => "Pickup pending",
+            _ => "Pending"
+        };
+    }
+
+    private static string GetCompartmentLabel(PendingOperationDto operation)
+    {
+        return operation.CompartmentNumber is null
+            ? "No compartment linked"
+            : $"{operation.LockerCode} / {operation.CompartmentNumber}";
+    }
+}

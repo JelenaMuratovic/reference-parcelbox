@@ -34,6 +34,11 @@ public sealed class ParcelBoxApiClient : ServiceClientBase, IParcelBoxApiClient
         return SendAndReadAsync<List<CompartmentDetailsDto>>(() => HttpClient.GetAsync("api/lockers/compartments", cancellationToken), cancellationToken);
     }
 
+    public Task<ClientResult<List<PendingOperationDto>>> ListPendingOperationsAsync(CancellationToken cancellationToken = default)
+    {
+        return SendAndReadAsync<List<PendingOperationDto>>(() => HttpClient.GetAsync("api/recovery/pending", cancellationToken), cancellationToken);
+    }
+
     public async Task<ClientResult> PickupAsync(string trackingCode, string pickupCode, CancellationToken cancellationToken = default)
     {
         try

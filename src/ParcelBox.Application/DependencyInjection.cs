@@ -11,6 +11,7 @@ public static class DependencyInjection
         services.AddScoped<IParcelService, ParcelService>();
         services.AddScoped<IParcelStorageService, ParcelStorageService>();
         services.AddScoped<ICompartmentService, CompartmentService>();
+        services.AddScoped<IRecoveryQueryService, RecoveryQueryService>();
         services.AddScoped<ILockerService, LockerService>();
         services.AddScoped<IPickupAccessService, PickupAccessService>();
         services.AddScoped<IPickupService, PickupService>();

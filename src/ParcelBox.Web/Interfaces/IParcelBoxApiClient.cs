@@ -13,5 +13,7 @@ public interface IParcelBoxApiClient : IServiceHealthClient
 
     Task<ClientResult<List<CompartmentDetailsDto>>> ListCompartmentsAsync(CancellationToken cancellationToken = default);
 
+    Task<ClientResult<List<PendingOperationDto>>> ListPendingOperationsAsync(CancellationToken cancellationToken = default);
+
     Task<ClientResult> PickupAsync(string trackingCode, string pickupCode, CancellationToken cancellationToken = default);
 }

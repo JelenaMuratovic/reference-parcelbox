@@ -26,6 +26,16 @@ internal sealed class ParcelRepositoryFake : IParcelRepository
             Items.SingleOrDefault(parcel => parcel.TrackingCode == trackingCode) ?? new Parcel());
     }
 
+    public Task<IReadOnlyList<Parcel>> GetByStatusesAsync(IReadOnlyCollection<ParcelStatus> statuses, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Parcel> result = Items
+            .Where(parcel => statuses.Contains(parcel.Status))
+            .OrderBy(parcel => parcel.TrackingCode)
+            .ToList();
+
+        return Task.FromResult(result);
+    }
+
     public Task<ClaimResult> TryBeginStorageAsync(Guid parcelId, CancellationToken cancellationToken)
     {
         return ChangeStatusAsync(parcelId, ParcelStatus.Registered, ParcelStatus.StoragePending);

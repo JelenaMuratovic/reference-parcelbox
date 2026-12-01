@@ -23,6 +23,7 @@ public partial class Home
 
     private ParcelDetailsDto? _currentParcel;
     private List<CompartmentDetailsDto> _compartments = [];
+    private List<PendingOperationDto> _pendingOperations = [];
     private List<SentMessageDto> _messages = [];
     private LockerMode? _lockerMode;
     private MessageGatewayMode? _messageMode;
@@ -123,6 +124,8 @@ public partial class Home
         var compartments = await Api.ListCompartmentsAsync();
 
         _compartments = compartments.IsSuccess ? compartments.Value : [];
+        var pendingOperations = await Api.ListPendingOperationsAsync();
+        _pendingOperations = pendingOperations.IsSuccess ? pendingOperations.Value : [];
         var lockerMode = await LockerController.GetModeAsync();
         _lockerMode = lockerMode.IsSuccess ? lockerMode.Value : null;
         var messageMode = await MessageGateway.GetModeAsync();

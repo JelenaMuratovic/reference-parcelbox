@@ -29,6 +29,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapParcelEndpoints();
 app.MapLockerEndpoints();
 app.MapPickupEndpoints();
+app.MapRecoveryEndpoints();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
