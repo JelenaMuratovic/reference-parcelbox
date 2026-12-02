@@ -739,3 +739,10 @@ select:focus {
     color: #5b6b80;
     font-size: 0.8rem;
 }
+
+.recovery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.35rem;
+}

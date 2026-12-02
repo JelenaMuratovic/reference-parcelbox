@@ -25,7 +25,10 @@
                             Busy="_busy"
                             PickupRequested="PickupAsync" />
 
-                <RecoveryPanel Operations="_pendingOperations" />
+                <RecoveryPanel Operations="_pendingOperations"
+                               Form="_recoveryForm"
+                               Busy="_busy"
+                               StorageResolutionRequested="ResolveStorageAsync" />
             </div>
 
             <div class="visual-column">

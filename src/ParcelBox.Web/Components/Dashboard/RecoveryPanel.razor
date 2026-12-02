@@ -15,6 +15,18 @@
     }
     else
     {
+        <div class="form-grid">
+            <label>
+                <span>Operator name</span>
+                <input @bind="Form.OperatorName" placeholder="Your name" autocomplete="off" />
+            </label>
+
+            <label>
+                <span>Note / out-of-service reason</span>
+                <input @bind="Form.Note" placeholder="Required when marking a compartment faulty" autocomplete="off" />
+            </label>
+        </div>
+
         <ul class="recovery-list">
             @foreach (var operation in Operations)
             {
@@ -24,6 +36,32 @@
                         <span class="status-badge pending">@GetOperationLabel(operation.OperationType)</span>
                     </div>
                     <span class="recovery-item-details">@operation.Size · @GetCompartmentLabel(operation)</span>
+
+                    @if (operation.OperationType == PendingOperationType.Storage)
+                    {
+                        <div class="recovery-actions">
+                            @if (operation.CompartmentNumber is not null)
+                            {
+                                <button class="button primary small" type="button" disabled="@Busy"
+                                        @onclick="() => RequestStorageResolution(operation, StorageResolution.ParcelInside)">
+                                    Parcel inside
+                                </button>
+                            }
+
+                            <button class="button quiet small" type="button" disabled="@Busy"
+                                    @onclick="() => RequestStorageResolution(operation, StorageResolution.CompartmentEmpty)">
+                                Empty, release
+                            </button>
+
+                            @if (operation.CompartmentNumber is not null)
+                            {
+                                <button class="button accent small" type="button" disabled="@Busy"
+                                        @onclick="() => RequestStorageResolution(operation, StorageResolution.CompartmentFaulty)">
+                                    Empty, faulty
+                                </button>
+                            }
+                        </div>
+                    }
                 </li>
             }
         </ul>
@@ -33,6 +71,20 @@
 @code {
     [Parameter, EditorRequired]
     public IReadOnlyList<PendingOperationDto> Operations { get; set; } = [];
+    
+    [Parameter, EditorRequired]
+    public RecoveryForm Form { get; set; } = default!;
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public EventCallback<StorageResolutionChoice> StorageResolutionRequested { get; set; }
+
+    private Task RequestStorageResolution(PendingOperationDto operation, StorageResolution resolution)
+    {
+        return StorageResolutionRequested.InvokeAsync(new StorageResolutionChoice(operation.ParcelId, resolution));
+    }
 
     private static string GetOperationLabel(PendingOperationType operationType)
     {
@@ -50,4 +102,5 @@
             ? "No compartment linked"
             : $"{operation.LockerCode} / {operation.CompartmentNumber}";
     }
+
 }

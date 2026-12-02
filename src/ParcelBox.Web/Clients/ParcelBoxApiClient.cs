@@ -39,6 +39,11 @@ public sealed class ParcelBoxApiClient : ServiceClientBase, IParcelBoxApiClient
         return SendAndReadAsync<List<PendingOperationDto>>(() => HttpClient.GetAsync("api/recovery/pending", cancellationToken), cancellationToken);
     }
 
+    public Task<ClientResult<ResolveStorageResultDto>> ResolveStorageAsync(Guid parcelId, ResolveStorageRequestDto request, CancellationToken cancellationToken = default)
+    {
+        return SendAndReadAsync<ResolveStorageResultDto>(() => HttpClient.PostAsJsonAsync($"api/recovery/storage/{parcelId}", request, _jsonOptions, cancellationToken), cancellationToken);
+    }
+
     public async Task<ClientResult> PickupAsync(string trackingCode, string pickupCode, CancellationToken cancellationToken = default)
     {
         try

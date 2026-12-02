@@ -1,3 +1,6 @@
+using ParcelBox.Api.Contracts;
+using ParcelBox.Api.Extensions;
+using ParcelBox.Application.DTOs.Recovery;
 using ParcelBox.Application.Interfaces.Services;
 
 namespace ParcelBox.Api.Endpoints;
@@ -10,6 +13,7 @@ public static class RecoveryEndpoints
             .WithTags("Recovery");
 
         group.MapGet("/pending", GetPendingOperationsAsync);
+        group.MapPost("/storage/{parcelId:guid}", ResolveStorageAsync);
 
         return endpoints;
     }
@@ -18,5 +22,20 @@ public static class RecoveryEndpoints
     {
         var operations = await service.GetPendingOperationsAsync(cancellationToken);
         return Results.Ok(operations);
+    }
+
+    private static async Task<IResult> ResolveStorageAsync(Guid parcelId, ResolveStorageRequestDto request, IRecoveryService service, CancellationToken cancellationToken)
+    {
+        var input = new ResolveStorageInputDto(
+            parcelId,
+            request.Resolution,
+            request.OperatorName,
+            request.Note);
+
+        var result = await service.ResolveStorageAsync(input, cancellationToken);
+
+        return result.IsFailure
+            ? result.Error.ToProblemResult()
+            : Results.Ok(result.Value);
     }
 }

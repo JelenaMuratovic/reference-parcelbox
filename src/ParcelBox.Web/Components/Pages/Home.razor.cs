@@ -19,6 +19,7 @@ public partial class Home
 
     private readonly RegisterParcelForm _registerForm = new();
     private readonly PickupForm _pickupForm = new();
+    private readonly RecoveryForm _recoveryForm = new();
     private readonly List<ActivityEntry> _activity = [];
 
     private ParcelDetailsDto? _currentParcel;
@@ -104,6 +105,40 @@ public partial class Home
             await RefreshCurrentParcelAsync();
             await RefreshOperationalStateAsync();
         });
+    }
+
+    private Task ResolveStorageAsync(StorageResolutionChoice choice)
+    {
+        return ExecuteAsync(async () =>
+        {
+            var request = new ResolveStorageRequestDto(choice.Resolution, _recoveryForm.OperatorName, _recoveryForm.Note);
+            var result = await Api.ResolveStorageAsync(choice.ParcelId, request);
+
+            if (result.IsFailure)
+            {
+                AddActivity($"Storage resolution failed: {result.Error}");
+                await RefreshOperationalStateAsync();
+                return;
+            }
+
+            AddActivity(DescribeStorageResolution(result.Value));
+            _recoveryForm.Note = string.Empty;
+
+            await RefreshCurrentParcelAsync();
+            await RefreshOperationalStateAsync();
+        });
+    }
+
+    private string DescribeStorageResolution(ResolveStorageResultDto result)
+    {
+        var compartment = result.CompartmentStatus is null
+            ? "no compartment"
+            : $"compartment {result.CompartmentStatus}";
+        var message = result.MessageDelivery is null
+            ? string.Empty
+            : $"; message {result.MessageDelivery}";
+
+        return $"{_recoveryForm.OperatorName.Trim()} resolved {result.TrackingCode}: parcel {result.ParcelStatus}, {compartment}{message}.";
     }
 
     private Task RefreshDashboardAsync()
