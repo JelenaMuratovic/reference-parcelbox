@@ -62,6 +62,20 @@
                             }
                         </div>
                     }
+                    @if (operation.OperationType == PendingOperationType.Pickup)
+                    {
+                        <div class="recovery-actions">
+                            <button class="button primary small" type="button" disabled="@Busy"
+                                    @onclick="() => RequestPickupResolution(operation, PickupResolution.ParcelPickedUp)">
+                                Picked up
+                            </button>
+
+                            <button class="button quiet small" type="button" disabled="@Busy"
+                                    @onclick="() => RequestPickupResolution(operation, PickupResolution.ParcelStillInside)">
+                                Still inside
+                            </button>
+                        </div>
+                    }
                 </li>
             }
         </ul>
@@ -81,9 +95,17 @@
     [Parameter]
     public EventCallback<StorageResolutionChoice> StorageResolutionRequested { get; set; }
 
+    [Parameter]
+    public EventCallback<PickupResolutionChoice> PickupResolutionRequested { get; set; }
+
     private Task RequestStorageResolution(PendingOperationDto operation, StorageResolution resolution)
     {
         return StorageResolutionRequested.InvokeAsync(new StorageResolutionChoice(operation.ParcelId, resolution));
+    }
+
+    private Task RequestPickupResolution(PendingOperationDto operation, PickupResolution resolution)
+    {
+        return PickupResolutionRequested.InvokeAsync(new PickupResolutionChoice(operation.ParcelId, resolution));
     }
 
     private static string GetOperationLabel(PendingOperationType operationType)

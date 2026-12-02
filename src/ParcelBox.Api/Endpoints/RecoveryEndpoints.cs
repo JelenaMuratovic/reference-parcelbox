@@ -14,6 +14,7 @@ public static class RecoveryEndpoints
 
         group.MapGet("/pending", GetPendingOperationsAsync);
         group.MapPost("/storage/{parcelId:guid}", ResolveStorageAsync);
+        group.MapPost("/pickup/{parcelId:guid}", ResolvePickupAsync);
 
         return endpoints;
     }
@@ -33,6 +34,21 @@ public static class RecoveryEndpoints
             request.Note);
 
         var result = await service.ResolveStorageAsync(input, cancellationToken);
+
+        return result.IsFailure
+            ? result.Error.ToProblemResult()
+            : Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> ResolvePickupAsync(Guid parcelId, ResolvePickupRequestDto request, IRecoveryService service, CancellationToken cancellationToken)
+    {
+        var input = new ResolvePickupInputDto(
+            parcelId,
+            request.Resolution,
+            request.OperatorName,
+            request.Note);
+
+        var result = await service.ResolvePickupAsync(input, cancellationToken);
 
         return result.IsFailure
             ? result.Error.ToProblemResult()

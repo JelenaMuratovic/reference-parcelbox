@@ -17,6 +17,7 @@ internal static class RecoveryErrorHttpExtensions
             RecoveryOperationError.OutOfServiceReasonRequired => ProblemResults.Create(error, 400, "A reason is required to take a compartment out of service."),
             RecoveryOperationError.CompartmentNotLinked => ProblemResults.Create(error, 409, "No compartment is linked to this parcel; it can only be returned to the courier."),
             RecoveryOperationError.CompartmentNotReserved => ProblemResults.Create(error, 409, "Compartment is not reserved for this parcel."),
+            RecoveryOperationError.CompartmentNotOccupied => ProblemResults.Create(error, 409, "Compartment is not occupied by this parcel."),
             RecoveryOperationError.AlreadyResolved => ProblemResults.Create(error, 409, "Another operator already resolved this operation."),
             RecoveryOperationError.PickupAccessInvalid => ProblemResults.Create(error, 500, "Pickup access could not be prepared."),
             RecoveryOperationError.PersistenceUnavailable => ProblemResults.Create(error, 503, "Database operation failed. Try again later."),

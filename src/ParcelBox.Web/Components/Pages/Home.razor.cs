@@ -141,6 +141,28 @@ public partial class Home
         return $"{_recoveryForm.OperatorName.Trim()} resolved {result.TrackingCode}: parcel {result.ParcelStatus}, {compartment}{message}.";
     }
 
+    private Task ResolvePickupAsync(PickupResolutionChoice choice)
+    {
+        return ExecuteAsync(async () =>
+        {
+            var request = new ResolvePickupRequestDto(choice.Resolution, _recoveryForm.OperatorName, _recoveryForm.Note);
+            var result = await Api.ResolvePickupAsync(choice.ParcelId, request);
+
+            if (result.IsFailure)
+            {
+                AddActivity($"Pickup resolution failed: {result.Error}");
+                await RefreshOperationalStateAsync();
+                return;
+            }
+
+            AddActivity($"{_recoveryForm.OperatorName.Trim()} resolved pickup of {result.Value.TrackingCode}: parcel {result.Value.ParcelStatus}, compartment {result.Value.CompartmentStatus}.");
+            _recoveryForm.Note = string.Empty;
+
+            await RefreshCurrentParcelAsync();
+            await RefreshOperationalStateAsync();
+        });
+    }
+
     private Task RefreshDashboardAsync()
     {
         return ExecuteAsync(async () =>
