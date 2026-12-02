@@ -34,12 +34,16 @@ public partial class Home
     private bool _lockerOnline;
     private bool _messageOnline;
     private bool _busy;
+    private CompartmentSelectionStrategy _storageStrategy = CompartmentSelectionStrategy.Compact;
 
     protected override async Task OnInitializedAsync()
     {
         await RefreshDashboardAsync();
     }
-
+    private void SetStorageStrategy(CompartmentSelectionStrategy strategy)
+    {
+        _storageStrategy = strategy;
+    }
     private Task RegisterAsync()
     {
         return ExecuteAsync(async () =>
@@ -71,7 +75,7 @@ public partial class Home
 
         return ExecuteAsync(async () =>
         {
-            var result = await Api.StoreAsync(_currentParcel.Id);
+            var result = await Api.StoreAsync(_currentParcel.Id, _storageStrategy);
 
             if (result.IsFailure)
             {
@@ -81,8 +85,9 @@ public partial class Home
                 return;
             }
 
-            AddActivity(
-                $"Parcel stored in {result.Value.LockerCode}/{result.Value.CompartmentNumber}; message {result.Value.MessageDelivery}.");
+            AddActivity($"Parcel stored in {result.Value.LockerCode}/{result.Value.CompartmentNumber} " +
+    $"using {result.Value.Strategy}: {result.Value.SelectionReason} " +
+    $"Message: {result.Value.MessageDelivery}.");
 
             await RefreshCurrentParcelAsync();
             await RefreshOperationalStateAsync();
@@ -126,6 +131,27 @@ public partial class Home
             AddActivity(DescribeStorageResolution(result.Value));
             _recoveryForm.Note = string.Empty;
 
+            await RefreshCurrentParcelAsync();
+            await RefreshOperationalStateAsync();
+        });
+    }
+
+    private Task ReissuePickupCodeAsync()
+    {
+        return ExecuteAsync(async () =>
+        {
+            var result = await Api.ReissuePickupCodeAsync(_pickupForm.TrackingCode);
+
+            if (result.IsFailure)
+            {
+                AddActivity($"New pickup code failed: {result.Error}");
+                await RefreshCurrentParcelAsync();
+                await RefreshOperationalStateAsync();
+                return;
+            }
+
+            _pickupForm.Code = string.Empty;
+            AddActivity($"New pickup code issued for {result.Value.TrackingCode}; message {result.Value.MessageDelivery}.");
             await RefreshCurrentParcelAsync();
             await RefreshOperationalStateAsync();
         });

@@ -16,4 +16,6 @@ public interface ICompartmentRepository
     Task<ClaimResult> TryReturnToServiceAsync(Guid compartmentId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Compartment>> GetAllAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Compartment>> GetAllForAssignmentAsync(CancellationToken cancellationToken);
 }
