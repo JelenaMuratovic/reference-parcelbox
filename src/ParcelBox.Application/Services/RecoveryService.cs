@@ -221,6 +221,65 @@ public sealed class RecoveryService : IRecoveryService
             new ResolvePickupResultDto(parcel.TrackingCode, parcel.Status, compartment.Status));
     }
 
+    public async Task<Result<ReturnCompartmentResultDto, RecoveryOperationError>> ReturnCompartmentToServiceAsync(ReturnCompartmentInputDto input, CancellationToken cancellationToken)
+    {
+        var inputError = ValidateOperatorInput(input.OperatorName, input.Note);
+
+        if (inputError != RecoveryOperationError.None)
+        {
+            return ReturnFailure(inputError);
+        }
+
+        var compartment = await _compartments.GetByIdAsync(input.CompartmentId, cancellationToken);
+
+        if (compartment.Id == Guid.Empty)
+        {
+            return ReturnFailure(RecoveryOperationError.CompartmentNotFound);
+        }
+
+        if (compartment.Status != CompartmentStatus.OutOfService)
+        {
+            return ReturnFailure(RecoveryOperationError.CompartmentNotOutOfService);
+        }
+
+        var operatorName = input.OperatorName.Trim();
+        var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
+        var now = _timeProvider.GetUtcNow();
+        var failure = RecoveryOperationError.None;
+
+        var committed = await _unitOfWork.TryExecuteInTransactionAsync(async transactionToken =>
+        {
+            // The conditional status change lets only one operator return the same compartment.
+            var claim = await _compartments.TryReturnToServiceAsync(compartment.Id, transactionToken);
+
+            if (claim != ClaimResult.Claimed)
+            {
+                failure = claim == ClaimResult.Conflict
+                    ? RecoveryOperationError.AlreadyResolved
+                    : RecoveryOperationError.PersistenceUnavailable;
+                return false;
+            }
+
+            compartment.Status = CompartmentStatus.Available;
+            compartment.OutOfServiceReason = null;
+            compartment.OutOfServiceSince = null;
+
+            var record = CreateCompartmentRecord(compartment, RecoveryDecision.CompartmentReturnedToService, operatorName, note, now);
+            await _recoveryRecords.AddAsync(record, transactionToken);
+            return true;
+        }, cancellationToken);
+
+        if (!committed)
+        {
+            return ReturnFailure(failure == RecoveryOperationError.None
+                ? RecoveryOperationError.PersistenceUnavailable
+                : failure);
+        }
+
+        return Result<ReturnCompartmentResultDto, RecoveryOperationError>.Success(
+            new ReturnCompartmentResultDto(compartment.LockerCode, compartment.Number, compartment.Status));
+    }
+
     private static RecoveryOperationError ValidateStorageInput(ResolveStorageInputDto input)
     {
         var operatorError = ValidateOperatorInput(input.OperatorName, input.Note);
@@ -357,6 +416,23 @@ public sealed class RecoveryService : IRecoveryService
         };
     }
 
+    private static RecoveryRecord CreateCompartmentRecord(Compartment compartment, RecoveryDecision decision, string operatorName, string? note, DateTimeOffset now)
+    {
+        return new RecoveryRecord
+        {
+            Id = Guid.NewGuid(),
+            ParcelId = null,
+            TrackingCode = null,
+            CompartmentId = compartment.Id,
+            LockerCode = compartment.LockerCode,
+            CompartmentNumber = compartment.Number,
+            Decision = decision,
+            OperatorName = operatorName,
+            Note = note,
+            RecordedAt = now
+        };
+    }
+
     private static Result<ResolveStorageResultDto, RecoveryOperationError> StorageFailure(RecoveryOperationError error)
     {
         return Result<ResolveStorageResultDto, RecoveryOperationError>.Failure(error);
@@ -365,5 +441,10 @@ public sealed class RecoveryService : IRecoveryService
     private static Result<ResolvePickupResultDto, RecoveryOperationError> PickupFailure(RecoveryOperationError error)
     {
         return Result<ResolvePickupResultDto, RecoveryOperationError>.Failure(error);
+    }
+
+    private static Result<ReturnCompartmentResultDto, RecoveryOperationError> ReturnFailure(RecoveryOperationError error)
+    {
+        return Result<ReturnCompartmentResultDto, RecoveryOperationError>.Failure(error);
     }
 }

@@ -24,7 +24,9 @@ public sealed class CompartmentService : ICompartmentService
                 compartment.Number,
                 compartment.Size,
                 compartment.Status,
-                compartment.ParcelId))
+                compartment.ParcelId,
+                compartment.OutOfServiceReason,
+                compartment.OutOfServiceSince))
             .ToList();
     }
 }

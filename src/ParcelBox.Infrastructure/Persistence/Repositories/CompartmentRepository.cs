@@ -54,6 +54,36 @@ internal sealed class CompartmentRepository : ICompartmentRepository
             cancellationToken) ?? new Compartment();
     }
 
+    public async Task<Compartment> GetByIdAsync(Guid compartmentId, CancellationToken cancellationToken)
+    {
+        return await _db.Compartments.SingleOrDefaultAsync(
+            compartment => compartment.Id == compartmentId,
+            cancellationToken) ?? new Compartment();
+    }
+
+    public async Task<ClaimResult> TryReturnToServiceAsync(Guid compartmentId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var changed = await _db.Compartments
+                .Where(compartment => compartment.Id == compartmentId && compartment.Status == CompartmentStatus.OutOfService)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(compartment => compartment.Status, CompartmentStatus.Available)
+                    .SetProperty(compartment => compartment.OutOfServiceReason, (string?)null)
+                    .SetProperty(compartment => compartment.OutOfServiceSince, (DateTimeOffset?)null), cancellationToken);
+
+            return changed == 1 ? ClaimResult.Claimed : ClaimResult.Conflict;
+        }
+        catch (DbUpdateException)
+        {
+            return ClaimResult.Unavailable;
+        }
+        catch (SqliteException)
+        {
+            return ClaimResult.Unavailable;
+        }
+    }
+
     public async Task<IReadOnlyList<Compartment>> GetAllAsync(CancellationToken cancellationToken)
     {
         return await _db.Compartments

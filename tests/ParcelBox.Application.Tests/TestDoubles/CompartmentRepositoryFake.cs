@@ -43,6 +43,30 @@ internal sealed class CompartmentRepositoryFake : ICompartmentRepository
             Items.SingleOrDefault(compartment => compartment.ParcelId == parcelId) ?? new Compartment());
     }
 
+    public Task<Compartment> GetByIdAsync(Guid compartmentId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(
+            Items.SingleOrDefault(compartment => compartment.Id == compartmentId) ?? new Compartment());
+    }
+
+    public Task<ClaimResult> TryReturnToServiceAsync(Guid compartmentId, CancellationToken cancellationToken)
+    {
+        lock (Items)
+        {
+            var compartment = Items.FirstOrDefault(item => item.Id == compartmentId);
+
+            if (compartment is null || compartment.Status != CompartmentStatus.OutOfService)
+            {
+                return Task.FromResult(ClaimResult.Conflict);
+            }
+
+            compartment.Status = CompartmentStatus.Available;
+            compartment.OutOfServiceReason = null;
+            compartment.OutOfServiceSince = null;
+            return Task.FromResult(ClaimResult.Claimed);
+        }
+    }
+
     public Task<IReadOnlyList<Compartment>> GetAllAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<Compartment> result = Items.ToList();

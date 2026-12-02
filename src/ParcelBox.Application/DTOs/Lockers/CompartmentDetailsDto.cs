@@ -11,12 +11,14 @@ public sealed class CompartmentDetailsDto
     public SizeCategory Size { get; set; }
     public CompartmentStatus Status { get; set; }
     public Guid? ParcelId { get; set; }
+    public string? OutOfServiceReason { get; set; }
+    public DateTimeOffset? OutOfServiceSince { get; set; }
 
     public CompartmentDetailsDto()
     {
     }
 
-    public CompartmentDetailsDto(Guid id, string lockerCode, string number, SizeCategory size, CompartmentStatus status, Guid? parcelId)
+    public CompartmentDetailsDto(Guid id, string lockerCode, string number, SizeCategory size, CompartmentStatus status, Guid? parcelId, string? outOfServiceReason, DateTimeOffset? outOfServiceSince)
     {
         Id = id;
         LockerCode = lockerCode;
@@ -24,5 +26,7 @@ public sealed class CompartmentDetailsDto
         Size = size;
         Status = status;
         ParcelId = parcelId;
+        OutOfServiceReason = outOfServiceReason;
+        OutOfServiceSince = outOfServiceSince;
     }
 }

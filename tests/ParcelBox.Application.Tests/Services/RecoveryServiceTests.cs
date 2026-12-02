@@ -269,6 +269,57 @@ public sealed class RecoveryServiceTests
         Assert.Equal(ParcelStatus.PickupPending, parcel.Status);
     }
 
+    [Fact]
+    public async Task ReturnCompartmentToServiceAsync_MakesFaultyCompartmentAvailableAgain()
+    {
+        var compartment = AddOutOfServiceCompartment();
+
+        var result = await CreateService().ReturnCompartmentToServiceAsync(ReturnInput(compartment.Id), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(CompartmentStatus.Available, compartment.Status);
+        Assert.Null(compartment.OutOfServiceReason);
+        Assert.Null(compartment.OutOfServiceSince);
+
+        var record = Assert.Single(_recoveryRecords.Items);
+        Assert.Equal(RecoveryDecision.CompartmentReturnedToService, record.Decision);
+        Assert.Null(record.ParcelId);
+        Assert.Equal("B1", record.CompartmentNumber);
+        Assert.Equal("Lock replaced", record.Note);
+    }
+
+    [Fact]
+    public async Task ReturnCompartmentToServiceAsync_RejectsCompartmentThatIsNotOutOfService()
+    {
+        var parcel = AddParcel(ParcelStatus.Stored);
+        var compartment = AddCompartment(parcel.Id, CompartmentStatus.Occupied);
+
+        var result = await CreateService().ReturnCompartmentToServiceAsync(ReturnInput(compartment.Id), CancellationToken.None);
+
+        Assert.Equal(RecoveryOperationError.CompartmentNotOutOfService, result.Error);
+        Assert.Equal(CompartmentStatus.Occupied, compartment.Status);
+        Assert.Empty(_recoveryRecords.Items);
+    }
+
+    [Fact]
+    public async Task ReturnCompartmentToServiceAsync_RejectsUnknownCompartment()
+    {
+        var result = await CreateService().ReturnCompartmentToServiceAsync(ReturnInput(Guid.NewGuid()), CancellationToken.None);
+
+        Assert.Equal(RecoveryOperationError.CompartmentNotFound, result.Error);
+    }
+
+    [Fact]
+    public async Task ReturnCompartmentToServiceAsync_RequiresOperatorName()
+    {
+        var compartment = AddOutOfServiceCompartment();
+        var input = new ReturnCompartmentInputDto(compartment.Id, " ", null);
+
+        var result = await CreateService().ReturnCompartmentToServiceAsync(input, CancellationToken.None);
+
+        Assert.Equal(RecoveryOperationError.OperatorNameRequired, result.Error);
+        Assert.Equal(CompartmentStatus.OutOfService, compartment.Status);
+    }
     private RecoveryService CreateService()
     {
         var pickupAccess = new PickupAccessService(_pickupAccesses, new PickupCodeServiceFake());
@@ -302,6 +353,27 @@ public sealed class RecoveryServiceTests
         return access;
     }
 
+    private static ReturnCompartmentInputDto ReturnInput(Guid compartmentId)
+    {
+        return new ReturnCompartmentInputDto(compartmentId, "Jelena", "Lock replaced");
+    }
+
+    private Compartment AddOutOfServiceCompartment()
+    {
+        var compartment = new Compartment
+        {
+            Id = Guid.NewGuid(),
+            LockerCode = "PB-01",
+            Number = "B1",
+            Size = SizeCategory.Medium,
+            Status = CompartmentStatus.OutOfService,
+            OutOfServiceReason = "Lock does not close",
+            OutOfServiceSince = Now.AddHours(-2)
+        };
+
+        _compartments.Items.Add(compartment);
+        return compartment;
+    }
     private Parcel AddParcel(ParcelStatus status)
     {
         var parcel = new Parcel

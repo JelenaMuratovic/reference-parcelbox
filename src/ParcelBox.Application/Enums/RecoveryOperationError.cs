@@ -15,5 +15,7 @@ public enum RecoveryOperationError
     AlreadyResolved = 10,
     PickupAccessInvalid = 11,
     PersistenceUnavailable = 12,
-    CompartmentNotOccupied = 13
+    CompartmentNotOccupied = 13,
+    CompartmentNotFound = 14,
+    CompartmentNotOutOfService = 15
 }
