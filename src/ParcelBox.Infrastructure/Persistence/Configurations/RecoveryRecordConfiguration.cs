@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using ParcelBox.Domain.Recovery.Models;
 
 namespace ParcelBox.Infrastructure.Persistence.Configurations;
@@ -16,5 +17,7 @@ internal sealed class RecoveryRecordConfiguration : IEntityTypeConfiguration<Rec
         entity.Property(record => record.CompartmentNumber).HasMaxLength(16);
         entity.Property(record => record.OperatorName).HasMaxLength(64);
         entity.Property(record => record.Note).HasMaxLength(256);
+        // SQLite cannot order DateTimeOffset columns, so the time is stored as a sortable number
+        entity.Property(record => record.RecordedAt).HasConversion(new DateTimeOffsetToBinaryConverter());
     }
 }

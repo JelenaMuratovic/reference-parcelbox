@@ -12,4 +12,14 @@ internal sealed class RecoveryRecordRepositoryFake : IRecoveryRecordRepository
         Items.Add(record);
         return Task.CompletedTask;
     }
+
+    public Task<IReadOnlyList<RecoveryRecord>> GetRecentAsync(int count, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<RecoveryRecord> result = Items
+            .OrderByDescending(record => record.RecordedAt)
+            .Take(count)
+            .ToList();
+
+        return Task.FromResult(result);
+    }
 }

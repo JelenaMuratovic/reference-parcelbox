@@ -771,3 +771,10 @@ select:focus {
     color: #42546a;
     font-size: 0.85rem;
 }
+
+.history-note {
+    display: block;
+    margin-top: 0.2rem;
+    color: #7a899b;
+    font-style: italic;
+}

@@ -15,6 +15,8 @@ public interface IParcelBoxApiClient : IServiceHealthClient
 
     Task<ClientResult<List<PendingOperationDto>>> ListPendingOperationsAsync(CancellationToken cancellationToken = default);
 
+    Task<ClientResult<List<RecoveryRecordDto>>> ListRecoveryHistoryAsync(CancellationToken cancellationToken = default);
+
     Task<ClientResult<ResolveStorageResultDto>> ResolveStorageAsync(Guid parcelId, ResolveStorageRequestDto request, CancellationToken cancellationToken = default);
 
     Task<ClientResult<ResolvePickupResultDto>> ResolvePickupAsync(Guid parcelId, ResolvePickupRequestDto request, CancellationToken cancellationToken = default);

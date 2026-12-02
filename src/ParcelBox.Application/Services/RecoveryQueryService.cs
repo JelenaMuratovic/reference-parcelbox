@@ -10,15 +10,18 @@ namespace ParcelBox.Application.Services;
 
 public sealed class RecoveryQueryService : IRecoveryQueryService
 {
+    private const int HistoryLimit = 20;
     private static readonly ParcelStatus[] PendingStatuses = [ParcelStatus.StoragePending, ParcelStatus.PickupPending];
 
     private readonly IParcelRepository _parcels;
     private readonly ICompartmentRepository _compartments;
+    private readonly IRecoveryRecordRepository _recoveryRecords;
 
-    public RecoveryQueryService(IParcelRepository parcels, ICompartmentRepository compartments)
+    public RecoveryQueryService(IParcelRepository parcels, ICompartmentRepository compartments, IRecoveryRecordRepository recoveryRecords)
     {
         _parcels = parcels;
         _compartments = compartments;
+        _recoveryRecords = recoveryRecords;
     }
 
     public async Task<IReadOnlyList<PendingOperationDto>> GetPendingOperationsAsync(CancellationToken cancellationToken)
@@ -35,6 +38,23 @@ public sealed class RecoveryQueryService : IRecoveryQueryService
 
         return parcels
             .Select(parcel => ToPendingOperation(parcel, compartments.FirstOrDefault(compartment => compartment.ParcelId == parcel.Id)))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<RecoveryRecordDto>> GetHistoryAsync(CancellationToken cancellationToken)
+    {
+        var records = await _recoveryRecords.GetRecentAsync(HistoryLimit, cancellationToken);
+
+        return records
+            .Select(record => new RecoveryRecordDto(
+                record.Id,
+                record.TrackingCode,
+                record.LockerCode,
+                record.CompartmentNumber,
+                record.Decision,
+                record.OperatorName,
+                record.Note,
+                record.RecordedAt))
             .ToList();
     }
 

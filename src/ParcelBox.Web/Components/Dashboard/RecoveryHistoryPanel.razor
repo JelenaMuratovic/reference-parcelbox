@@ -1,0 +1,62 @@
+<article class="surface timeline-surface">
+    <div class="section-heading-row compact-heading">
+        <div>
+            <h2>Recovery history</h2>
+        </div>
+        <span class="count-chip">@Records.Count recent</span>
+    </div>
+
+    @if (Records.Count == 0)
+    {
+        <div class="empty-state small-empty">
+            <strong>No operator decisions yet</strong>
+            <p>Every recovery decision is recorded here with the operator and time.</p>
+        </div>
+    }
+    else
+    {
+        <ol class="activity-list">
+            @foreach (var record in Records)
+            {
+                <li>
+                    <span class="activity-dot"></span>
+                    <span>
+                        @record.RecordedAt.ToLocalTime().ToString("dd.MM. HH:mm") · @record.OperatorName · @GetDecisionLabel(record.Decision) · @GetTarget(record)
+                        @if (!string.IsNullOrWhiteSpace(record.Note))
+                        {
+                            <span class="history-note">“@record.Note”</span>
+                        }
+                    </span>
+                </li>
+            }
+        </ol>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<RecoveryRecordDto> Records { get; set; } = [];
+
+    private static string GetDecisionLabel(RecoveryDecision decision)
+    {
+        return decision switch
+        {
+            RecoveryDecision.StorageConfirmed => "Storage confirmed (parcel inside)",
+            RecoveryDecision.StorageReverted => "Storage reverted (compartment released)",
+            RecoveryDecision.StorageRevertedCompartmentOutOfService => "Storage reverted (compartment out of service)",
+            RecoveryDecision.PickupConfirmed => "Pickup confirmed",
+            RecoveryDecision.PickupReverted => "Pickup reverted (parcel still inside)",
+            RecoveryDecision.CompartmentReturnedToService => "Compartment returned to service",
+            _ => decision.ToString()
+        };
+    }
+
+    private static string GetTarget(RecoveryRecordDto record)
+    {
+        var compartment = $"{record.LockerCode}/{record.CompartmentNumber}";
+
+        return record.TrackingCode is null
+            ? compartment
+            : $"{record.TrackingCode} · {compartment}";
+    }
+}

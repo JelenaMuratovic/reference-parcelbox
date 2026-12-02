@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using ParcelBox.Application.Interfaces.Repositories;
 using ParcelBox.Domain.Recovery.Models;
 
@@ -15,5 +16,14 @@ internal sealed class RecoveryRecordRepository : IRecoveryRecordRepository
     public async Task AddAsync(RecoveryRecord record, CancellationToken cancellationToken)
     {
         await _db.RecoveryRecords.AddAsync(record, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RecoveryRecord>> GetRecentAsync(int count, CancellationToken cancellationToken)
+    {
+        return await _db.RecoveryRecords
+            .AsNoTracking()
+            .OrderByDescending(record => record.RecordedAt)
+            .Take(count)
+            .ToListAsync(cancellationToken);
     }
 }

@@ -18,7 +18,7 @@
         {
             @foreach (var compartment in Compartments)
             {
-				<div class="locker-cell @GetCompartmentClass(compartment)" title="@compartment.OutOfServiceReason">
+                <div class="locker-cell @GetCompartmentClass(compartment)" title="@compartment.OutOfServiceReason">
                     <div class="locker-door-top">
                         <span class="locker-number">@compartment.Number</span>
                         <span class="size-chip">@compartment.Size</span>
@@ -31,8 +31,8 @@
 
                     <div class="locker-door-bottom">
                         <span>@compartment.LockerCode</span>
-						<span>@GetDoorNote(compartment)</span>
-					</div>
+                        <span>@GetDoorNote(compartment)</span>
+                    </div>
                 </div>
             }
         }
@@ -46,25 +46,25 @@
     [Parameter]
     public ParcelDetailsDto? CurrentParcel { get; set; }
 
-	private string GetCompartmentClass(CompartmentDetailsDto compartment)
-	{
-		var statusClass = compartment.Status switch
-		{
-			CompartmentStatus.Available => "available",
-			CompartmentStatus.OutOfService => "out-of-service",
-			_ => "occupied"
-		};
-		var currentClass = CurrentParcel?.CompartmentNumber == compartment.Number ? " current" : string.Empty;
-		return statusClass + currentClass;
-	}
+    private string GetCompartmentClass(CompartmentDetailsDto compartment)
+    {
+        var statusClass = compartment.Status switch
+        {
+            CompartmentStatus.Available => "available",
+            CompartmentStatus.OutOfService => "out-of-service",
+            _ => "occupied"
+        };
+        var currentClass = CurrentParcel?.CompartmentNumber == compartment.Number ? " current" : string.Empty;
+        return statusClass + currentClass;
+    }
 
-	private static string GetDoorNote(CompartmentDetailsDto compartment)
-	{
-		if (compartment.Status == CompartmentStatus.OutOfService)
-		{
-			return "Out of service";
-		}
+    private static string GetDoorNote(CompartmentDetailsDto compartment)
+    {
+        if (compartment.Status == CompartmentStatus.OutOfService)
+        {
+            return "Out of service";
+        }
 
-		return compartment.ParcelId.HasValue ? "Parcel assigned" : "Ready";
-	}
+        return compartment.ParcelId.HasValue ? "Parcel assigned" : "Ready";
+    }
 }

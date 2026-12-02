@@ -16,6 +16,7 @@ public static class RecoveryEndpoints
         group.MapPost("/storage/{parcelId:guid}", ResolveStorageAsync);
         group.MapPost("/pickup/{parcelId:guid}", ResolvePickupAsync);
         group.MapPost("/compartments/{compartmentId:guid}/return-to-service", ReturnCompartmentToServiceAsync);
+        group.MapGet("/history", GetHistoryAsync);
 
         return endpoints;
     }
@@ -24,6 +25,12 @@ public static class RecoveryEndpoints
     {
         var operations = await service.GetPendingOperationsAsync(cancellationToken);
         return Results.Ok(operations);
+    }
+
+    private static async Task<IResult> GetHistoryAsync(IRecoveryQueryService service, CancellationToken cancellationToken)
+    {
+        var history = await service.GetHistoryAsync(cancellationToken);
+        return Results.Ok(history);
     }
 
     private static async Task<IResult> ResolveStorageAsync(Guid parcelId, ResolveStorageRequestDto request, IRecoveryService service, CancellationToken cancellationToken)
