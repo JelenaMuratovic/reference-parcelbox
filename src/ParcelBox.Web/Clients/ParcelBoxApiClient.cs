@@ -49,6 +49,11 @@ public sealed class ParcelBoxApiClient : ServiceClientBase, IParcelBoxApiClient
         return SendAndReadAsync<ResolvePickupResultDto>(() => HttpClient.PostAsJsonAsync($"api/recovery/pickup/{parcelId}", request, _jsonOptions, cancellationToken), cancellationToken);
     }
 
+    public Task<ClientResult<ReturnCompartmentResultDto>> ReturnCompartmentToServiceAsync(Guid compartmentId, ReturnCompartmentRequestDto request, CancellationToken cancellationToken = default)
+    {
+        return SendAndReadAsync<ReturnCompartmentResultDto>(() => HttpClient.PostAsJsonAsync($"api/recovery/compartments/{compartmentId}/return-to-service", request, _jsonOptions, cancellationToken), cancellationToken);
+    }
+
     public async Task<ClientResult> PickupAsync(string trackingCode, string pickupCode, CancellationToken cancellationToken = default)
     {
         try

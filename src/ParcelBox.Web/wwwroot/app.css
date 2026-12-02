@@ -746,3 +746,28 @@ select:focus {
     gap: 0.45rem;
     margin-top: 0.35rem;
 }
+
+.locker-cell.out-of-service {
+    border-color: #f3a3a3;
+    background: repeating-linear-gradient(135deg, #fff5f5, #fff5f5 10px, #fdeaea 10px, #fdeaea 20px);
+}
+
+.out-of-service .locker-state-dot {
+    background: #dc2626;
+}
+
+.status-badge.out-of-service {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+.recovery-item.out-of-service-item {
+    border-color: #f3a3a3;
+    background: #fff5f5;
+}
+
+.recovery-section-title {
+    margin: 1rem 0 0.5rem;
+    color: #42546a;
+    font-size: 0.85rem;
+}

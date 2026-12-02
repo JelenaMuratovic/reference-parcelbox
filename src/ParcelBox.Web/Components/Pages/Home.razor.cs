@@ -20,8 +20,9 @@ public partial class Home
     private readonly RegisterParcelForm _registerForm = new();
     private readonly PickupForm _pickupForm = new();
     private readonly RecoveryForm _recoveryForm = new();
+    private List<CompartmentDetailsDto> OutOfServiceCompartments =>
+    _compartments.Where(compartment => compartment.Status == CompartmentStatus.OutOfService).ToList();
     private readonly List<ActivityEntry> _activity = [];
-
     private ParcelDetailsDto? _currentParcel;
     private List<CompartmentDetailsDto> _compartments = [];
     private List<PendingOperationDto> _pendingOperations = [];
@@ -159,6 +160,27 @@ public partial class Home
             _recoveryForm.Note = string.Empty;
 
             await RefreshCurrentParcelAsync();
+            await RefreshOperationalStateAsync();
+        });
+    }
+
+    private Task ReturnCompartmentToServiceAsync(CompartmentDetailsDto compartment)
+    {
+        return ExecuteAsync(async () =>
+        {
+            var request = new ReturnCompartmentRequestDto(_recoveryForm.OperatorName, _recoveryForm.Note);
+            var result = await Api.ReturnCompartmentToServiceAsync(compartment.Id, request);
+
+            if (result.IsFailure)
+            {
+                AddActivity($"Return to service failed: {result.Error}");
+                await RefreshOperationalStateAsync();
+                return;
+            }
+
+            AddActivity($"{_recoveryForm.OperatorName.Trim()} returned {result.Value.LockerCode}/{result.Value.CompartmentNumber} to service.");
+            _recoveryForm.Note = string.Empty;
+
             await RefreshOperationalStateAsync();
         });
     }

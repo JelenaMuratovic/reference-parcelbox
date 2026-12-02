@@ -26,10 +26,12 @@
                             PickupRequested="PickupAsync" />
 
                 <RecoveryPanel Operations="_pendingOperations"
+                               OutOfServiceCompartments="OutOfServiceCompartments"
                                Form="_recoveryForm"
                                Busy="_busy"
                                StorageResolutionRequested="ResolveStorageAsync"
-                               PickupResolutionRequested="ResolvePickupAsync" />
+                               PickupResolutionRequested="ResolvePickupAsync"
+                               CompartmentReturnRequested="ReturnCompartmentToServiceAsync" />
             </div>
 
             <div class="visual-column">

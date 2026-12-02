@@ -19,5 +19,7 @@ public interface IParcelBoxApiClient : IServiceHealthClient
 
     Task<ClientResult<ResolvePickupResultDto>> ResolvePickupAsync(Guid parcelId, ResolvePickupRequestDto request, CancellationToken cancellationToken = default);
 
+    Task<ClientResult<ReturnCompartmentResultDto>> ReturnCompartmentToServiceAsync(Guid compartmentId, ReturnCompartmentRequestDto request, CancellationToken cancellationToken = default);
+
     Task<ClientResult> PickupAsync(string trackingCode, string pickupCode, CancellationToken cancellationToken = default);
 }
