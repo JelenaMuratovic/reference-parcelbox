@@ -69,6 +69,11 @@ internal sealed class ParcelRepository : IParcelRepository
         return ChangeStatusAsync(parcelId, ParcelStatus.PickupPending, ParcelStatus.Stored, cancellationToken);
     }
 
+    public Task<ClaimResult> TryCompletePickupAsync(Guid parcelId, CancellationToken cancellationToken)
+    {
+        return ChangeStatusAsync(parcelId, ParcelStatus.PickupPending, ParcelStatus.PickedUp, cancellationToken);
+    }
+
     private async Task<ClaimResult> ChangeStatusAsync(Guid parcelId, ParcelStatus expected, ParcelStatus desired, CancellationToken cancellationToken)
     {
         try

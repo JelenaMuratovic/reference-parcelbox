@@ -22,16 +22,18 @@ public sealed class RecoveryService : IRecoveryService
     private readonly IParcelRepository _parcels;
     private readonly ICompartmentRepository _compartments;
     private readonly IRecoveryRecordRepository _recoveryRecords;
+    private readonly IPickupAccessRepository _pickupAccesses;
     private readonly IPickupAccessService _pickupAccess;
     private readonly INotificationService _notifications;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
 
-    public RecoveryService(IParcelRepository parcels, ICompartmentRepository compartments, IRecoveryRecordRepository recoveryRecords, IPickupAccessService pickupAccess, INotificationService notifications, IUnitOfWork unitOfWork, TimeProvider timeProvider)
+    public RecoveryService(IParcelRepository parcels, ICompartmentRepository compartments, IRecoveryRecordRepository recoveryRecords, IPickupAccessRepository pickupAccesses, IPickupAccessService pickupAccess, INotificationService notifications, IUnitOfWork unitOfWork, TimeProvider timeProvider)
     {
         _parcels = parcels;
         _compartments = compartments;
         _recoveryRecords = recoveryRecords;
+        _pickupAccesses = pickupAccesses;
         _pickupAccess = pickupAccess;
         _notifications = notifications;
         _unitOfWork = unitOfWork;
@@ -140,21 +142,92 @@ public sealed class RecoveryService : IRecoveryService
                 messageDelivery));
     }
 
+    public async Task<Result<ResolvePickupResultDto, RecoveryOperationError>> ResolvePickupAsync(ResolvePickupInputDto input, CancellationToken cancellationToken)
+    {
+        var inputError = ValidatePickupInput(input);
+
+        if (inputError != RecoveryOperationError.None)
+        {
+            return PickupFailure(inputError);
+        }
+
+        var parcel = await _parcels.GetByIdAsync(input.ParcelId, cancellationToken);
+
+        if (parcel.Id == Guid.Empty)
+        {
+            return PickupFailure(RecoveryOperationError.ParcelNotFound);
+        }
+
+        if (parcel.Status != ParcelStatus.PickupPending)
+        {
+            return PickupFailure(RecoveryOperationError.OperationNotPending);
+        }
+
+        var compartment = await _compartments.GetByParcelIdAsync(parcel.Id, cancellationToken);
+
+        if (compartment.Id == Guid.Empty)
+        {
+            return PickupFailure(RecoveryOperationError.CompartmentNotLinked);
+        }
+
+        if (compartment.Status != CompartmentStatus.Occupied)
+        {
+            return PickupFailure(RecoveryOperationError.CompartmentNotOccupied);
+        }
+
+        var operatorName = input.OperatorName.Trim();
+        var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
+        var now = _timeProvider.GetUtcNow();
+        var failure = RecoveryOperationError.None;
+
+        var committed = await _unitOfWork.TryExecuteInTransactionAsync(async transactionToken =>
+        {
+            // The conditional status change lets only one operator resolve the same parcel.
+            var claim = input.Resolution == PickupResolution.ParcelPickedUp
+                ? await _parcels.TryCompletePickupAsync(parcel.Id, transactionToken)
+                : await _parcels.TryResetPickupAsync(parcel.Id, transactionToken);
+
+            if (claim != ClaimResult.Claimed)
+            {
+                failure = claim == ClaimResult.Conflict
+                    ? RecoveryOperationError.AlreadyResolved
+                    : RecoveryOperationError.PersistenceUnavailable;
+                return false;
+            }
+
+            if (input.Resolution == PickupResolution.ParcelPickedUp)
+            {
+                await ConfirmPickupAsync(parcel, compartment, now, transactionToken);
+            }
+            else
+            {
+                // The recipient keeps the same pickup code and can try again.
+                parcel.Status = ParcelStatus.Stored;
+            }
+
+            var record = CreateRecord(parcel, compartment, ToDecision(input.Resolution), operatorName, note, now);
+            await _recoveryRecords.AddAsync(record, transactionToken);
+            return true;
+        }, cancellationToken);
+
+        if (!committed)
+        {
+            return PickupFailure(failure == RecoveryOperationError.None
+                ? RecoveryOperationError.PersistenceUnavailable
+                : failure);
+        }
+
+        return Result<ResolvePickupResultDto, RecoveryOperationError>.Success(
+            new ResolvePickupResultDto(parcel.TrackingCode, parcel.Status, compartment.Status));
+    }
+
     private static RecoveryOperationError ValidateStorageInput(ResolveStorageInputDto input)
     {
-        if (string.IsNullOrWhiteSpace(input.OperatorName))
-        {
-            return RecoveryOperationError.OperatorNameRequired;
-        }
+        var operatorError = ValidateOperatorInput(input.OperatorName, input.Note);
 
-        if (input.OperatorName.Trim().Length > MaxOperatorNameLength)
+        if (operatorError != RecoveryOperationError.None)
         {
-            return RecoveryOperationError.OperatorNameTooLong;
-        }
-
-        if (input.Note?.Trim().Length > MaxNoteLength)
-        {
-            return RecoveryOperationError.NoteTooLong;
+            return operatorError;
         }
 
         if (!Enum.IsDefined(input.Resolution))
@@ -165,6 +238,40 @@ public sealed class RecoveryService : IRecoveryService
         if (input.Resolution == StorageResolution.CompartmentFaulty && string.IsNullOrWhiteSpace(input.Note))
         {
             return RecoveryOperationError.OutOfServiceReasonRequired;
+        }
+
+        return RecoveryOperationError.None;
+    }
+
+    private static RecoveryOperationError ValidatePickupInput(ResolvePickupInputDto input)
+    {
+        var operatorError = ValidateOperatorInput(input.OperatorName, input.Note);
+
+        if (operatorError != RecoveryOperationError.None)
+        {
+            return operatorError;
+        }
+
+        return Enum.IsDefined(input.Resolution)
+            ? RecoveryOperationError.None
+            : RecoveryOperationError.InvalidResolution;
+    }
+
+    private static RecoveryOperationError ValidateOperatorInput(string operatorName, string? note)
+    {
+        if (string.IsNullOrWhiteSpace(operatorName))
+        {
+            return RecoveryOperationError.OperatorNameRequired;
+        }
+
+        if (operatorName.Trim().Length > MaxOperatorNameLength)
+        {
+            return RecoveryOperationError.OperatorNameTooLong;
+        }
+
+        if (note?.Trim().Length > MaxNoteLength)
+        {
+            return RecoveryOperationError.NoteTooLong;
         }
 
         return RecoveryOperationError.None;
@@ -201,6 +308,21 @@ public sealed class RecoveryService : IRecoveryService
         compartment.Status = CompartmentStatus.Available;
     }
 
+    private async Task ConfirmPickupAsync(Parcel parcel, Compartment compartment, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var access = await _pickupAccesses.GetByParcelIdAsync(parcel.Id, cancellationToken);
+
+        if (access.Id != Guid.Empty)
+        {
+            _pickupAccess.MarkUsed(access, now);
+        }
+
+        parcel.Status = ParcelStatus.PickedUp;
+        parcel.PickedUpAt = now;
+        compartment.Status = CompartmentStatus.Available;
+        compartment.ParcelId = null;
+    }
+
     private static RecoveryDecision ToDecision(StorageResolution resolution)
     {
         return resolution switch
@@ -209,6 +331,13 @@ public sealed class RecoveryService : IRecoveryService
             StorageResolution.CompartmentFaulty => RecoveryDecision.StorageRevertedCompartmentOutOfService,
             _ => RecoveryDecision.StorageReverted
         };
+    }
+
+    private static RecoveryDecision ToDecision(PickupResolution resolution)
+    {
+        return resolution == PickupResolution.ParcelPickedUp
+            ? RecoveryDecision.PickupConfirmed
+            : RecoveryDecision.PickupReverted;
     }
 
     private static RecoveryRecord CreateRecord(Parcel parcel, Compartment compartment, RecoveryDecision decision, string operatorName, string? note, DateTimeOffset now)
@@ -231,5 +360,10 @@ public sealed class RecoveryService : IRecoveryService
     private static Result<ResolveStorageResultDto, RecoveryOperationError> StorageFailure(RecoveryOperationError error)
     {
         return Result<ResolveStorageResultDto, RecoveryOperationError>.Failure(error);
+    }
+
+    private static Result<ResolvePickupResultDto, RecoveryOperationError> PickupFailure(RecoveryOperationError error)
+    {
+        return Result<ResolvePickupResultDto, RecoveryOperationError>.Failure(error);
     }
 }

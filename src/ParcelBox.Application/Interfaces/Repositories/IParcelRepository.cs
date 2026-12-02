@@ -24,5 +24,7 @@ public interface IParcelRepository
 
     Task<ClaimResult> TryResetPickupAsync(Guid parcelId, CancellationToken cancellationToken);
 
+    Task<ClaimResult> TryCompletePickupAsync(Guid parcelId, CancellationToken cancellationToken);
+
     Task AddAsync(Parcel parcel, CancellationToken cancellationToken);
 }

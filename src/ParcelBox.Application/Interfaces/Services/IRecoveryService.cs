@@ -7,4 +7,6 @@ namespace ParcelBox.Application.Interfaces.Services;
 public interface IRecoveryService
 {
     Task<Result<ResolveStorageResultDto, RecoveryOperationError>> ResolveStorageAsync(ResolveStorageInputDto input, CancellationToken cancellationToken);
+
+    Task<Result<ResolvePickupResultDto, RecoveryOperationError>> ResolvePickupAsync(ResolvePickupInputDto input, CancellationToken cancellationToken);
 }

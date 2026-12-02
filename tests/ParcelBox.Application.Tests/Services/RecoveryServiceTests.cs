@@ -9,6 +9,7 @@ using ParcelBox.Domain.Parcels.Enums;
 using ParcelBox.Domain.Parcels.Models;
 using ParcelBox.Domain.Pickup.Enums;
 using ParcelBox.Domain.Recovery.Enums;
+using ParcelBox.Domain.Pickup.Models;
 
 namespace ParcelBox.Application.Tests.Services;
 
@@ -176,17 +177,129 @@ public sealed class RecoveryServiceTests
         Assert.Null(_messageGateway.LastMessage);
     }
 
+    [Fact]
+    public async Task ResolvePickupAsync_ParcelPickedUp_CompletesPickupAndReleasesCompartment()
+    {
+        var parcel = AddParcel(ParcelStatus.PickupPending);
+        var compartment = AddCompartment(parcel.Id, CompartmentStatus.Occupied);
+        var access = AddPickupAccess(parcel.Id);
+
+        var result = await CreateService().ResolvePickupAsync(PickupInput(parcel.Id, PickupResolution.ParcelPickedUp), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ParcelStatus.PickedUp, parcel.Status);
+        Assert.Equal(Now, parcel.PickedUpAt);
+        Assert.Equal(CompartmentStatus.Available, compartment.Status);
+        Assert.Null(compartment.ParcelId);
+        Assert.Equal(PickupStatus.Used, access.Status);
+        Assert.Equal(Now, access.UsedAt);
+        Assert.Null(_messageGateway.LastMessage);
+        Assert.Equal(RecoveryDecision.PickupConfirmed, Assert.Single(_recoveryRecords.Items).Decision);
+    }
+
+    [Fact]
+    public async Task ResolvePickupAsync_ParcelStillInside_ReturnsParcelToStoredAndKeepsPickupCode()
+    {
+        var parcel = AddParcel(ParcelStatus.PickupPending);
+        var compartment = AddCompartment(parcel.Id, CompartmentStatus.Occupied);
+        var access = AddPickupAccess(parcel.Id);
+
+        var result = await CreateService().ResolvePickupAsync(PickupInput(parcel.Id, PickupResolution.ParcelStillInside), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ParcelStatus.Stored, parcel.Status);
+        Assert.Null(parcel.PickedUpAt);
+        Assert.Equal(CompartmentStatus.Occupied, compartment.Status);
+        Assert.Equal(parcel.Id, compartment.ParcelId);
+        Assert.Equal(PickupStatus.Active, access.Status);
+        Assert.Equal(RecoveryDecision.PickupReverted, Assert.Single(_recoveryRecords.Items).Decision);
+    }
+
+    [Fact]
+    public async Task ResolvePickupAsync_RejectsParcelThatIsNotWaitingForPickupReview()
+    {
+        var parcel = AddParcel(ParcelStatus.Stored);
+        AddCompartment(parcel.Id, CompartmentStatus.Occupied);
+
+        var result = await CreateService().ResolvePickupAsync(PickupInput(parcel.Id, PickupResolution.ParcelPickedUp), CancellationToken.None);
+
+        Assert.Equal(RecoveryOperationError.OperationNotPending, result.Error);
+        Assert.Equal(ParcelStatus.Stored, parcel.Status);
+        Assert.Empty(_recoveryRecords.Items);
+    }
+
+    [Fact]
+    public async Task ResolvePickupAsync_RequiresOccupiedCompartment()
+    {
+        var parcel = AddParcel(ParcelStatus.PickupPending);
+        AddCompartment(parcel.Id, CompartmentStatus.Reserved);
+
+        var result = await CreateService().ResolvePickupAsync(PickupInput(parcel.Id, PickupResolution.ParcelPickedUp), CancellationToken.None);
+
+        Assert.Equal(RecoveryOperationError.CompartmentNotOccupied, result.Error);
+        Assert.Equal(ParcelStatus.PickupPending, parcel.Status);
+    }
+
+    [Fact]
+    public async Task ResolvePickupAsync_RejectsSecondDecisionForSameParcel()
+    {
+        var parcel = AddParcel(ParcelStatus.PickupPending);
+        AddCompartment(parcel.Id, CompartmentStatus.Occupied);
+        AddPickupAccess(parcel.Id);
+        var service = CreateService();
+
+        var first = await service.ResolvePickupAsync(PickupInput(parcel.Id, PickupResolution.ParcelPickedUp), CancellationToken.None);
+        var second = await service.ResolvePickupAsync(PickupInput(parcel.Id, PickupResolution.ParcelStillInside), CancellationToken.None);
+
+        Assert.True(first.IsSuccess);
+        Assert.Equal(RecoveryOperationError.OperationNotPending, second.Error);
+        Assert.Single(_recoveryRecords.Items);
+    }
+
+    [Fact]
+    public async Task ResolvePickupAsync_RequiresOperatorName()
+    {
+        var parcel = AddParcel(ParcelStatus.PickupPending);
+        AddCompartment(parcel.Id, CompartmentStatus.Occupied);
+        var input = new ResolvePickupInputDto(parcel.Id, PickupResolution.ParcelPickedUp, "", null);
+
+        var result = await CreateService().ResolvePickupAsync(input, CancellationToken.None);
+
+        Assert.Equal(RecoveryOperationError.OperatorNameRequired, result.Error);
+        Assert.Equal(ParcelStatus.PickupPending, parcel.Status);
+    }
+
     private RecoveryService CreateService()
     {
         var pickupAccess = new PickupAccessService(_pickupAccesses, new PickupCodeServiceFake());
         var notifications = new NotificationService(_messageGateway);
 
-        return new RecoveryService(_parcels, _compartments, _recoveryRecords, pickupAccess, notifications, _unitOfWork, new FixedTimeProvider(Now));
+        return new RecoveryService(_parcels, _compartments, _recoveryRecords, _pickupAccesses, pickupAccess, notifications, _unitOfWork, new FixedTimeProvider(Now));
     }
 
     private static ResolveStorageInputDto StorageInput(Guid parcelId, StorageResolution resolution, string? note = null)
     {
         return new ResolveStorageInputDto(parcelId, resolution, "Jelena", note);
+    }
+
+    private static ResolvePickupInputDto PickupInput(Guid parcelId, PickupResolution resolution)
+    {
+        return new ResolvePickupInputDto(parcelId, resolution, "Jelena", null);
+    }
+
+    private PickupAccess AddPickupAccess(Guid parcelId)
+    {
+        var access = new PickupAccess
+        {
+            Id = Guid.NewGuid(),
+            ParcelId = parcelId,
+            CodeHash = "hash:123456",
+            ExpiresAt = Now.AddHours(24),
+            Status = PickupStatus.Active
+        };
+
+        _pickupAccesses.Items.Add(access);
+        return access;
     }
 
     private Parcel AddParcel(ParcelStatus status)
