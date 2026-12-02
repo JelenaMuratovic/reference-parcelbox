@@ -8,8 +8,8 @@ using ParcelBox.Domain.Lockers.Models;
 using ParcelBox.Domain.Parcels.Enums;
 using ParcelBox.Domain.Parcels.Models;
 using ParcelBox.Domain.Pickup.Enums;
-using ParcelBox.Domain.Recovery.Enums;
 using ParcelBox.Domain.Pickup.Models;
+using ParcelBox.Domain.Recovery.Enums;
 
 namespace ParcelBox.Application.Tests.Services;
 
