@@ -18,6 +18,8 @@ public interface IParcelRepository
 
     Task<ClaimResult> TryResetStorageAsync(Guid parcelId, CancellationToken cancellationToken);
 
+    Task<ClaimResult> TryCompleteStorageAsync(Guid parcelId, CancellationToken cancellationToken);
+
     Task<ClaimResult> TryBeginPickupAsync(Guid parcelId, CancellationToken cancellationToken);
 
     Task<ClaimResult> TryResetPickupAsync(Guid parcelId, CancellationToken cancellationToken);

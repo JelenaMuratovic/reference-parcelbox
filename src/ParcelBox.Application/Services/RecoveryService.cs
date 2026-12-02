@@ -1,0 +1,235 @@
+using ParcelBox.Application.Common.Results;
+using ParcelBox.Application.DTOs.Notifications;
+using ParcelBox.Application.DTOs.Recovery;
+using ParcelBox.Application.Enums;
+using ParcelBox.Application.Interfaces.Persistence;
+using ParcelBox.Application.Interfaces.Repositories;
+using ParcelBox.Application.Interfaces.Services;
+using ParcelBox.Domain.Lockers.Enums;
+using ParcelBox.Domain.Lockers.Models;
+using ParcelBox.Domain.Parcels.Enums;
+using ParcelBox.Domain.Parcels.Models;
+using ParcelBox.Domain.Recovery.Enums;
+using ParcelBox.Domain.Recovery.Models;
+
+namespace ParcelBox.Application.Services;
+
+public sealed class RecoveryService : IRecoveryService
+{
+    private const int MaxOperatorNameLength = 64;
+    private const int MaxNoteLength = 256;
+
+    private readonly IParcelRepository _parcels;
+    private readonly ICompartmentRepository _compartments;
+    private readonly IRecoveryRecordRepository _recoveryRecords;
+    private readonly IPickupAccessService _pickupAccess;
+    private readonly INotificationService _notifications;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly TimeProvider _timeProvider;
+
+    public RecoveryService(IParcelRepository parcels, ICompartmentRepository compartments, IRecoveryRecordRepository recoveryRecords, IPickupAccessService pickupAccess, INotificationService notifications, IUnitOfWork unitOfWork, TimeProvider timeProvider)
+    {
+        _parcels = parcels;
+        _compartments = compartments;
+        _recoveryRecords = recoveryRecords;
+        _pickupAccess = pickupAccess;
+        _notifications = notifications;
+        _unitOfWork = unitOfWork;
+        _timeProvider = timeProvider;
+    }
+
+    public async Task<Result<ResolveStorageResultDto, RecoveryOperationError>> ResolveStorageAsync(ResolveStorageInputDto input, CancellationToken cancellationToken)
+    {
+        var inputError = ValidateStorageInput(input);
+
+        if (inputError != RecoveryOperationError.None)
+        {
+            return StorageFailure(inputError);
+        }
+
+        var parcel = await _parcels.GetByIdAsync(input.ParcelId, cancellationToken);
+
+        if (parcel.Id == Guid.Empty)
+        {
+            return StorageFailure(RecoveryOperationError.ParcelNotFound);
+        }
+
+        if (parcel.Status != ParcelStatus.StoragePending)
+        {
+            return StorageFailure(RecoveryOperationError.OperationNotPending);
+        }
+
+        var compartment = await _compartments.GetByParcelIdAsync(parcel.Id, cancellationToken);
+        var hasCompartment = compartment.Id != Guid.Empty;
+
+        if (hasCompartment && compartment.Status != CompartmentStatus.Reserved)
+        {
+            return StorageFailure(RecoveryOperationError.CompartmentNotReserved);
+        }
+
+        if (!hasCompartment && input.Resolution != StorageResolution.CompartmentEmpty)
+        {
+            return StorageFailure(RecoveryOperationError.CompartmentNotLinked);
+        }
+
+        var operatorName = input.OperatorName.Trim();
+        var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
+        var now = _timeProvider.GetUtcNow();
+        var pickupCode = string.Empty;
+        var failure = RecoveryOperationError.None;
+
+        var committed = await _unitOfWork.TryExecuteInTransactionAsync(async transactionToken =>
+        {
+            // The conditional status change lets only one operator resolve the same parcel
+            var claim = input.Resolution == StorageResolution.ParcelInside
+                ? await _parcels.TryCompleteStorageAsync(parcel.Id, transactionToken)
+                : await _parcels.TryResetStorageAsync(parcel.Id, transactionToken);
+
+            if (claim != ClaimResult.Claimed)
+            {
+                failure = claim == ClaimResult.Conflict
+                    ? RecoveryOperationError.AlreadyResolved
+                    : RecoveryOperationError.PersistenceUnavailable;
+                return false;
+            }
+
+            if (input.Resolution == StorageResolution.ParcelInside)
+            {
+                var preparation = await _pickupAccess.CreateAsync(parcel.Id, now, transactionToken);
+
+                if (preparation.IsFailure)
+                {
+                    failure = RecoveryOperationError.PickupAccessInvalid;
+                    return false;
+                }
+
+                pickupCode = preparation.Value.Code;
+                ConfirmStorage(parcel, compartment, now);
+            }
+            else
+            {
+                RevertStorage(parcel, compartment, input.Resolution, note, now);
+            }
+
+            var record = CreateRecord(parcel, compartment, ToDecision(input.Resolution), operatorName, note, now);
+            await _recoveryRecords.AddAsync(record, transactionToken);
+            return true;
+        }, cancellationToken);
+
+        if (!committed)
+        {
+            return StorageFailure(failure == RecoveryOperationError.None
+                ? RecoveryOperationError.PersistenceUnavailable
+                : failure);
+        }
+
+        PickupMessageStatus? messageDelivery = null;
+
+        if (input.Resolution == StorageResolution.ParcelInside)
+        {
+            // Sent only after commit; a failed message does not undo the operator's decision
+            var notification = new PickupNotificationDto(parcel.RecipientPhone, parcel.TrackingCode, pickupCode);
+            messageDelivery = await _notifications.SendPickupCodeAsync(notification, cancellationToken);
+        }
+
+        return Result<ResolveStorageResultDto, RecoveryOperationError>.Success(
+            new ResolveStorageResultDto(
+                parcel.TrackingCode,
+                parcel.Status,
+                hasCompartment ? compartment.Status : null,
+                messageDelivery));
+    }
+
+    private static RecoveryOperationError ValidateStorageInput(ResolveStorageInputDto input)
+    {
+        if (string.IsNullOrWhiteSpace(input.OperatorName))
+        {
+            return RecoveryOperationError.OperatorNameRequired;
+        }
+
+        if (input.OperatorName.Trim().Length > MaxOperatorNameLength)
+        {
+            return RecoveryOperationError.OperatorNameTooLong;
+        }
+
+        if (input.Note?.Trim().Length > MaxNoteLength)
+        {
+            return RecoveryOperationError.NoteTooLong;
+        }
+
+        if (!Enum.IsDefined(input.Resolution))
+        {
+            return RecoveryOperationError.InvalidResolution;
+        }
+
+        if (input.Resolution == StorageResolution.CompartmentFaulty && string.IsNullOrWhiteSpace(input.Note))
+        {
+            return RecoveryOperationError.OutOfServiceReasonRequired;
+        }
+
+        return RecoveryOperationError.None;
+    }
+
+    private static void ConfirmStorage(Parcel parcel, Compartment compartment, DateTimeOffset now)
+    {
+        parcel.Status = ParcelStatus.Stored;
+        parcel.LockerCode = compartment.LockerCode;
+        parcel.CompartmentNumber = compartment.Number;
+        parcel.StoredAt = now;
+        compartment.Status = CompartmentStatus.Occupied;
+    }
+
+    private static void RevertStorage(Parcel parcel, Compartment compartment, StorageResolution resolution, string? note, DateTimeOffset now)
+    {
+        parcel.Status = ParcelStatus.Registered;
+
+        if (compartment.Id == Guid.Empty)
+        {
+            return;
+        }
+
+        compartment.ParcelId = null;
+
+        if (resolution == StorageResolution.CompartmentFaulty)
+        {
+            compartment.Status = CompartmentStatus.OutOfService;
+            compartment.OutOfServiceReason = note;
+            compartment.OutOfServiceSince = now;
+            return;
+        }
+
+        compartment.Status = CompartmentStatus.Available;
+    }
+
+    private static RecoveryDecision ToDecision(StorageResolution resolution)
+    {
+        return resolution switch
+        {
+            StorageResolution.ParcelInside => RecoveryDecision.StorageConfirmed,
+            StorageResolution.CompartmentFaulty => RecoveryDecision.StorageRevertedCompartmentOutOfService,
+            _ => RecoveryDecision.StorageReverted
+        };
+    }
+
+    private static RecoveryRecord CreateRecord(Parcel parcel, Compartment compartment, RecoveryDecision decision, string operatorName, string? note, DateTimeOffset now)
+    {
+        return new RecoveryRecord
+        {
+            Id = Guid.NewGuid(),
+            ParcelId = parcel.Id,
+            TrackingCode = parcel.TrackingCode,
+            CompartmentId = compartment.Id,
+            LockerCode = compartment.LockerCode,
+            CompartmentNumber = compartment.Number,
+            Decision = decision,
+            OperatorName = operatorName,
+            Note = note,
+            RecordedAt = now
+        };
+    }
+
+    private static Result<ResolveStorageResultDto, RecoveryOperationError> StorageFailure(RecoveryOperationError error)
+    {
+        return Result<ResolveStorageResultDto, RecoveryOperationError>.Failure(error);
+    }
+}

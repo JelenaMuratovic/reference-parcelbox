@@ -37,6 +37,35 @@ public sealed class ParcelBoxDbContext : DbContext, IUnitOfWork
         }
     }
 
+    public async Task<bool> TryExecuteInTransactionAsync(Func<CancellationToken, Task<bool>> work, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+
+            if (!await work(cancellationToken))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                ChangeTracker.Clear();
+                return false;
+            }
+
+            await SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            ChangeTracker.Clear();
+            return false;
+        }
+        catch (SqliteException)
+        {
+            ChangeTracker.Clear();
+            return false;
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ParcelBoxDbContext).Assembly);

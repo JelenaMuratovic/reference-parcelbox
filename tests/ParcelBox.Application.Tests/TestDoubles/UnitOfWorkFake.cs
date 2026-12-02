@@ -12,4 +12,14 @@ internal sealed class UnitOfWorkFake : IUnitOfWork
         SaveCalls++;
         return Task.FromResult(CanSave);
     }
+
+    public async Task<bool> TryExecuteInTransactionAsync(Func<CancellationToken, Task<bool>> work, CancellationToken cancellationToken)
+    {
+        if (!await work(cancellationToken))
+        {
+            return false;
+        }
+
+        return await TrySaveChangesAsync(cancellationToken);
+    }
 }
