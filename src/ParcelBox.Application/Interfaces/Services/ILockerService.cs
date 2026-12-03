@@ -1,8 +1,8 @@
 using ParcelBox.Application.Common.Results;
+using ParcelBox.Application.DTOs.Lockers;
 using ParcelBox.Application.Enums;
 using ParcelBox.Domain.Common.Enums;
 using ParcelBox.Domain.Lockers.Models;
-using ParcelBox.Application.DTOs.Lockers;
 
 namespace ParcelBox.Application.Interfaces.Services;
 

@@ -1,8 +1,8 @@
 using System.Text.Json;
 using ParcelBox.Web.Common.Results;
 using ParcelBox.Web.Contracts;
-using ParcelBox.Web.Interfaces;
 using ParcelBox.Web.Enums;
+using ParcelBox.Web.Interfaces;
 
 namespace ParcelBox.Web.Clients;
 

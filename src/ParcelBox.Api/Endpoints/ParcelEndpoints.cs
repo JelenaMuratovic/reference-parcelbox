@@ -1,9 +1,9 @@
+using Microsoft.AspNetCore.Mvc;
 using ParcelBox.Api.Contracts;
 using ParcelBox.Api.Extensions;
 using ParcelBox.Application.DTOs.Parcels;
-using ParcelBox.Application.Interfaces.Services;
-using Microsoft.AspNetCore.Mvc;
 using ParcelBox.Application.Enums;
+using ParcelBox.Application.Interfaces.Services;
 
 namespace ParcelBox.Api.Endpoints;
 
