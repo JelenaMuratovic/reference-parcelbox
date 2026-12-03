@@ -42,7 +42,7 @@ docker compose up --build
 | Locker Controller simulator | http://localhost:5101 |
 | Message Gateway simulator | http://localhost:5102 |
 
-The API uses SQLite. With Docker Compose, database data is kept in the `parcelbox-data` volume.
+The API uses SQLite. With Docker Compose, database data is kept in the `parcelbox-data` volume. The schema is created with `EnsureCreated` (no migrations), so delete an existing local `parcelbox.db` after pulling changes that add tables or columns.
 
 ## Try the demo
 
@@ -53,7 +53,7 @@ Try changing the simulators' modes in the Web dashboard:
 - **Locker Controller — Jammed / Unavailable:** opening a compartment fails or becomes uncertain.
 - **Message Gateway — Unavailable:** notification delivery fails without undoing a successfully saved storage operation.
 
-**Recovery matters:** ParcelBox reserves parcel and compartment state before contacting the controller. If a physical operation or final database save has an uncertain outcome, the affected resource remains in a pending/reserved state for operator review. It is not automatically released or retried. See [recovery guidance](docs/recovery.md).
+**Recovery matters:** ParcelBox reserves parcel and compartment state before contacting the controller. If a physical operation or final database save has an uncertain outcome, the affected resource remains in a pending/reserved state for operator review. It is not automatically released or retried. See [recovery guidance](docs/recovery.md). Operators resolve these states from the **Operator review** panel, as described below.
 
 ## Issuing a new pickup code
 
@@ -68,6 +68,28 @@ Rules:
 - The existing pickup access is renewed in place: a new code and hash are generated, the 24-hour lifetime restarts, the failed-attempt counter is reset and the status returns to `Active`. The previous code stops working immediately.
 - The change is saved before the message is sent, so the recipient never receives a code that was not stored. If saving fails, no message is sent.
 - If the Message Gateway is unavailable, the new code remains valid and the response reports `MessageDelivery: Failed`, matching the behavior of the original storage flow.
+
+## Resolving uncertain operations
+
+When the Locker Controller is jammed, unavailable or times out, the affected parcel and compartment stay blocked because the physical outcome is unknown. Previously the only way out was editing the database by hand. An operator can now resolve them from the dashboard after checking the compartment:
+
+- **Web:** the **Operator review** panel lists blocked storage and pickup operations and out-of-service compartments. Enter an operator name (and an optional note) and choose what you found.
+- **API:** `GET /api/recovery/pending`, `POST /api/recovery/storage/{parcelId}`, `POST /api/recovery/pickup/{parcelId}`, `POST /api/recovery/compartments/{compartmentId}/return-to-service`, `GET /api/recovery/history`
+
+Decisions:
+
+- **Storage:** *Parcel inside* stores the parcel and sends a pickup code; *Empty, release* returns the parcel to the courier and frees the compartment; *Empty, faulty* returns the parcel and takes the compartment out of service with a reason.
+- **Pickup:** *Picked up* completes pickup and frees the compartment; *Still inside* returns the parcel to `Stored` and the recipient's existing code keeps working.
+- **Return to service:** makes an out-of-service compartment available again after repair.
+
+Rules:
+
+- Each decision is validated and applied in one transaction together with an audit record (operator, time, parcel, compartment, note). The latest decisions are shown in **Recovery history**.
+- A conditional status change ensures that the same operation cannot be resolved twice.
+- The pickup message is sent only after the decision is saved; a failed message does not undo it.
+- Out-of-service compartments are never selected for new parcels by any selection strategy.
+
+See [recovery guidance](docs/recovery.md) for the full decision table.
 
 ## Architecture
 
